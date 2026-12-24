@@ -20,8 +20,8 @@ def _path(settings, name, suffix):
 
 def send(settings, record):
     """Queue `record` for the agent named in its `to` field."""
-    store.ensure_data_dir(settings)
     path = _path(settings, record["to"], ".jsonl")
+    store.ensure_private(settings, path)
     with store.locked(path):
         records = store.load(path)
         record["ts"] = store.stamp(store.now())
@@ -44,12 +44,17 @@ def _files(settings, suffix):
     ]
 
 
+def logs(settings):
+    """Every inbox file there is."""
+    return _files(settings, ".jsonl")
+
+
 def seen(settings, name):
     """Whether `name` has written on the board, sent a message or read one."""
     if os.path.lexists(_path(settings, name, ".read")):
         return True
     # Damaged files are skipped here: `check` reports them.
-    for path in [settings.board] + _files(settings, ".jsonl"):
+    for path in [settings.board] + logs(settings):
         try:
             records, _ = store.scan(path)
         except (OSError, BoardError):
@@ -75,6 +80,7 @@ def receive(settings, name, everything=False):
     if not os.path.lexists(log):
         yield []
         return
+    store.make_private(settings.inbox_dir)
     marker = _path(settings, name, ".read")
     # A second lock, so that a slow reader never blocks senders.
     with store.locked(marker):
@@ -91,7 +97,7 @@ def problems(settings):
     if os.path.lexists(folder) and (os.path.islink(folder) or not os.path.isdir(folder)):
         return ["{} is not an ordinary folder".format(folder)]
     found = []
-    for path in _files(settings, ".jsonl") + _files(settings, ".read"):
+    for path in logs(settings) + _files(settings, ".read"):
         # One unreadable file must not hide what is wrong with the others.
         try:
             if path.endswith(".read"):

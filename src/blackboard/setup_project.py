@@ -125,7 +125,7 @@ def plan_remove(settings):
 
 
 def apply_init(settings, changes):
-    store.ensure_data_dir(settings)
+    store.ensure_private(settings)
     for change in changes:
         target, text = change["target"], change["text"]
         if target == settings.board:
@@ -157,6 +157,4 @@ def apply_remove(changes):
         if found.st_nlink == 1:
             store.replace(target, change["result"].encode("utf-8"), mode=stat.S_IMODE(found.st_mode))
         else:
-            # Swapping the file would separate it from its other names.
-            with open(target, "w", encoding="utf-8", newline="") as handle:
-                handle.write(change["result"])
+            store.rewrite(target, change["result"].encode("utf-8"))

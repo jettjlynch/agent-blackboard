@@ -3,7 +3,7 @@
 import os
 import sys
 
-from . import store
+from . import store, validate
 from .errors import Held
 
 
@@ -50,7 +50,8 @@ def _refuse_if_held(record, held):
             )
             if clash is None:
                 continue
-        what = "{} (part of item {})".format(clash, claim["item"]) if clash else "item " + claim["item"]
+        item = validate.display(claim["item"])
+        what = "{} (part of item {})".format(validate.display(clash), item) if clash else "item " + item
         raise Held(
             "{} is held by {} until {}".format(what, claim["who"], claim["until"]),
             item=claim["item"],
@@ -97,7 +98,7 @@ def write(settings, record):
 
     Returns the record and the records that were there before it.
     """
-    store.ensure_data_dir(settings)
+    store.ensure_private(settings)
     with store.locked(settings.board):
         records = store.load(settings.board)
         # Stamped after waiting for the lock, so entries are in time order.

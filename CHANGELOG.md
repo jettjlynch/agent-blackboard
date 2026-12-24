@@ -15,3 +15,4 @@ First version.
 - Data is private to your user account. Links are refused, and a cloned project
   cannot choose a board or an instruction file outside itself.
 - A write that fails part way, as on a full disk, is undone.
+- Nothing is written where git would commit it.

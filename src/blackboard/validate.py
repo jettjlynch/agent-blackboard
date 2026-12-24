@@ -58,6 +58,11 @@ def text(label, value, limit, multiline=False):
     return value
 
 
+def is_name(value):
+    """Whether a stored name is one that `name` could have returned."""
+    return isinstance(value, str) and NAME_PATTERN.fullmatch(value) is not None
+
+
 def name(label, value):
     """Agent names are case-insensitive, because they are used as file names."""
     lowered = value.strip().lower()

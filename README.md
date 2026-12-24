@@ -136,7 +136,10 @@ The board is `.blackboard/board.jsonl`, with messages in
 `.blackboard/board.inbox/`. The project folder is the nearest one upwards that
 has a `.blackboard` folder or is a git checkout; otherwise it is the current
 folder. Git ignores the folder, only your user account can read the files, and links
-in it are refused.
+in it are refused. If a project came with its own `.blackboard` folder, the same is
+put right the first time you write to it. If git would still pick up your board or
+messages, because the project already tracks them or keeps the board somewhere else,
+nothing is written and the command says what to do.
 
 Separate git worktrees or clones get separate boards. To share one, set
 `BLACKBOARD_PATH` to the same file for every agent.
