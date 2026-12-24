@@ -100,9 +100,12 @@ def write(settings, record):
     store.ensure_data_dir(settings)
     with store.locked(settings.board):
         records = store.load(settings.board)
+        # Stamped after waiting for the lock, so entries are in time order.
+        moment = store.now()
+        record["ts"] = store.stamp(moment)
         # A note never changes who holds what, so anyone may add one.
         if record["action"] != "note":
-            held, _ = claims(records, store.now())
+            held, _ = claims(records, moment)
             _refuse_if_held(record, held)
         return store.append(settings.board, records, record), records
 

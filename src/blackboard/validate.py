@@ -29,7 +29,12 @@ SECRET_PATTERNS = [
 ]
 
 
+# Invisible, but part of ordinary writing: joined emoji, Persian, Hindi.
+JOINERS = "\u200c\u200d"
+
+
 def _refuse_secrets(label, value):
+    value = re.sub("[" + JOINERS + "]", "", value)
     for kind, pattern in SECRET_PATTERNS:
         if re.search(pattern, value):
             raise BoardError("{} looks like it contains a secret ({}); not saved".format(label, kind))
@@ -38,15 +43,17 @@ def _refuse_secrets(label, value):
 def text(label, value, limit, multiline=False):
     """Return `value` stripped, or raise if it is empty, too long or unsafe."""
     value = value.strip()
+    if multiline:
+        value = value.replace("\r\n", "\n")
     if not value:
         raise BoardError("{} is empty".format(label))
     if len(value) > limit:
         raise BoardError("{} is longer than {} characters".format(label, limit))
-    allowed = "\n\t" if multiline else ""
+    allowed = "\n\t" + JOINERS if multiline else ""
     for char in value:
         category = unicodedata.category(char)
-        if char not in allowed and category in ("Cc", "Cs", "Zl", "Zp"):
-            raise BoardError("{} contains a line break or control character".format(label))
+        if char not in allowed and category in ("Cc", "Cf", "Cs", "Zl", "Zp"):
+            raise BoardError("{} contains a line break, or a hidden or control character".format(label))
     _refuse_secrets(label, value)
     return value
 
@@ -63,7 +70,12 @@ def name(label, value):
     return lowered
 
 
-def display(value):
-    """One terminal-safe line, even if a file was edited by hand."""
-    joined = " ".join(str(value).split())
-    return "".join("?" if unicodedata.category(c) in ("Cc", "Cs", "Cf") else c for c in joined)
+def display(value, spacing=False):
+    """One terminal-safe line, even if a file was edited by hand.
+
+    With `spacing`, indentation and gaps are kept, for messages that quote code.
+    """
+    line = str(value).expandtabs(4).rstrip() if spacing else " ".join(str(value).split())
+    return "".join(
+        "?" if c not in JOINERS and unicodedata.category(c) in ("Cc", "Cs", "Cf", "Zl", "Zp") else c for c in line
+    )

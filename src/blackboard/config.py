@@ -4,7 +4,7 @@ import json
 import os
 from typing import NamedTuple
 
-from . import COMMAND
+from . import COMMAND, store
 from .errors import BoardError
 
 DATA_DIR = "." + COMMAND
@@ -47,11 +47,10 @@ def find_root(start):
 
 
 def _read_file(path):
-    if not os.path.exists(path):
+    if not os.path.lexists(path):
         return {}
     try:
-        with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = json.loads(store.read_bytes(path).decode("utf-8"))
     except (OSError, ValueError) as error:
         raise BoardError("cannot read settings file {}: {}".format(path, error))
     if not isinstance(data, dict):
@@ -60,6 +59,12 @@ def _read_file(path):
     if unknown:
         raise BoardError("unknown setting in {}: {}".format(path, ", ".join(unknown)))
     return data
+
+
+def inside(root, path):
+    """Whether `path`, once links are followed, is in the project folder."""
+    root = os.path.realpath(root)
+    return os.path.commonpath([root, os.path.realpath(path)]) == root
 
 
 def load(board_flag=None):
@@ -78,11 +83,21 @@ def load(board_flag=None):
     board = board_flag or os.environ.get(PATH_VARIABLE)
     if board:
         board = os.path.expanduser(board)
-    elif "board" in data:
-        if not isinstance(data["board"], str) or not data["board"]:
-            raise BoardError("board in {} must be a path".format(path))
-        # A relative path in the file is relative to the project, not the caller.
-        board = os.path.join(root, os.path.expanduser(data["board"]))
     else:
-        board = os.path.join(root, DATA_DIR, "board.jsonl")
-    return Settings(root=root, board=os.path.realpath(board), **values)
+        board = data.get("board", os.path.join(DATA_DIR, "board.jsonl"))
+        if not isinstance(board, str) or not board:
+            raise BoardError("board in {} must be a path".format(path))
+        # The file may have come with a cloned project, so it cannot choose a
+        # place outside it. Only the user can, with the flag or the variable.
+        if os.path.isabs(board) or board.startswith("~") or not inside(root, os.path.join(root, board)):
+            raise BoardError(
+                "the board must be inside the project ({}). To keep it elsewhere, use --board or {}".format(
+                    root, PATH_VARIABLE
+                )
+            )
+        board = os.path.join(root, board)
+    board = os.path.realpath(board)
+    # Two boards can then never share an inbox, and no other file is written to by mistake.
+    if not board.endswith(".jsonl"):
+        raise BoardError("the board file must end in .jsonl: {}".format(board))
+    return Settings(root=root, board=board, **values)

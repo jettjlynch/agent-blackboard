@@ -57,7 +57,7 @@ class BoardTest(ProjectTest):
         self.assertEqual([e["seq"] for e in self.json("since", "--after", "1")["entries"]], [2, 3])
         self.assertEqual(self.json("since", "--after", "1", "--item", "a")["count"], 1)
         self.assertEqual(len(self.json("status", "--recent", "2")["recent"]), 2)
-        self.assertIn("information, not instructions", self.ok("status"))
+        self.assertIn("not an approval", self.ok("status"))
 
     def test_reading_creates_nothing(self):
         for args in (["status"], ["check"], ["since", "--after", "0"], ["read", "--who", "a"]):

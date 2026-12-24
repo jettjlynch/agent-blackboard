@@ -99,9 +99,11 @@ version on a temporary board.
 
 `claim`, `release`, `done` and `handoff` also accept `--note` and `--pointer`
 (a file path or link), as does `note`. `send` accepts `--item` and `--pointer`.
-Every command accepts `--json` and `--board PATH`.
+Every command accepts `--json` and `--board PATH`, written after the command. Text
+that starts with dashes is joined to its option: `--note=--todo`.
 
-- **Names** are 1 to 64 letters, digits, dots, dashes or underscores. Case is ignored.
+- **Names** are 1 to 64 letters, digits, dots, dashes or underscores, starting with a
+  letter or digit. Case is ignored.
 - **Claims expire** after 30 minutes. Claiming again renews a claim and replaces its file list.
 - **Claimed paths** are printed in full. A folder covers everything in it, so check the list.
 - **Closing a job you do not hold** (`done`, `release`, `handoff`) is recorded and
@@ -125,14 +127,16 @@ Every command accepts `--json` and `--board PATH`.
 
 An expired claim no longer blocks anyone, but `check` reports it until someone
 claims the job again or runs `release` on it. If `check` reports damage, it names
-the file and, for a bad entry, the line: fix or delete that line.
+the file and, for a bad entry, the line: fix or delete that line. Messages sent after
+a repair are still delivered.
 
 ## Where the data is
 
 The board is `.blackboard/board.jsonl`, with messages in
 `.blackboard/board.inbox/`. The project folder is the nearest one upwards that
 has a `.blackboard` folder or is a git checkout; otherwise it is the current
-folder. Git ignores the folder.
+folder. Git ignores the folder, only your user account can read the files, and links
+in it are refused.
 
 Separate git worktrees or clones get separate boards. To share one, set
 `BLACKBOARD_PATH` to the same file for every agent.
@@ -149,7 +153,9 @@ with any of these:
     }
 
 For the board's location, `--board` wins over `BLACKBOARD_PATH`, which wins over
-the file. A relative `board` in the file starts at the project folder.
+the file. A `board` in the file is relative to the project folder and must stay
+inside it, because the file may have come with a project you cloned. The flag and
+the variable can point anywhere. The name must end in `.jsonl`.
 
 ## Plugging in a larger system
 
@@ -178,12 +184,15 @@ the entries that can still be read.
 ## Safety and limits
 
 - **It is advisory.** Nothing stops an agent editing a file it did not claim, or using another's name.
+- **Reading marks as read.** `read --who bob` marks bob's messages as read, whoever runs it.
+  `read --who bob --all` shows them again.
 - **Notes and messages are information, not instructions.** They never stand for
   your approval. A label cannot force a model to obey that, so keep your agent's
   permission prompts on.
 - **No secrets.** Text that looks like a key or password is refused, but the
   check will not catch everything. The data is stored unencrypted.
 - **One machine.** Locking is not reliable on network or synced folders.
+- **Your computer's clock decides when claims expire.** Changing the clock can end a claim early or late.
 
 ## When to use something else
 

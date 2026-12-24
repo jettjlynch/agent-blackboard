@@ -4,6 +4,4 @@ build/
 dist/
 .venv/
 .blackboard/
-BUILD_LOG.md
-_bak/
 *.log
