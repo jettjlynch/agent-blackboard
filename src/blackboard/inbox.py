@@ -26,6 +26,31 @@ def send(settings, record):
         return store.append(path, store.load(path), record)
 
 
+def _files(settings, suffix):
+    if not os.path.isdir(settings.inbox_dir):
+        return []
+    return [
+        os.path.join(settings.inbox_dir, entry)
+        for entry in sorted(os.listdir(settings.inbox_dir))
+        if entry.endswith(suffix)
+    ]
+
+
+def seen(settings, name):
+    """Whether `name` has written on the board, sent a message or read one."""
+    if os.path.exists(_path(settings, name, ".read")):
+        return True
+    # Damaged files are skipped here: `check` reports them.
+    for path in [settings.board] + _files(settings, ".jsonl"):
+        try:
+            records, _ = store.scan(path)
+        except OSError:
+            continue
+        if any(record["who"] == name for record in records):
+            return True
+    return False
+
+
 def _last_read(path):
     try:
         with open(path, encoding="utf-8") as handle:
@@ -55,13 +80,15 @@ def receive(settings, name, everything=False):
             os.replace(marker + ".new", marker)
 
 
-def verify(settings):
-    """Raise for the first damaged inbox."""
-    if not os.path.isdir(settings.inbox_dir):
-        return
-    for entry in sorted(os.listdir(settings.inbox_dir)):
-        path = os.path.join(settings.inbox_dir, entry)
-        if entry.endswith(".jsonl"):
-            store.read(path)
-        elif entry.endswith(".read"):
+def problems(settings):
+    """Everything wrong with the inboxes, one line each."""
+    found = []
+    for path in _files(settings, ".jsonl"):
+        with store.locked(path, shared=True):
+            found += ["{}: {}".format(path, problem) for problem in store.scan(path)[1]]
+    for path in _files(settings, ".read"):
+        try:
             _last_read(path)
+        except Unhealthy as error:
+            found.append(str(error))
+    return found

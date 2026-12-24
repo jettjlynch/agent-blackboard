@@ -60,8 +60,43 @@ def _refuse_if_held(record, held):
         )
 
 
+def holding(records, record):
+    """For a release, done or handoff: did the author hold the item?
+
+    Returns (was_held, explanation). The explanation is None if they did.
+    """
+    who, item = record["who"], record["item"]
+    moment = store.parse_time(record["ts"])
+    mine, taken_by = None, None  # the author's open claim, and who claimed over it
+    for earlier in records:
+        if earlier["item"] != item or earlier["action"] == "note":
+            continue
+        if earlier["who"] == who:
+            mine = earlier if earlier["action"] == "claim" else None
+            taken_by = None
+        elif mine and earlier["action"] == "claim":
+            taken_by = earlier["who"]
+
+    held, expired = claims(records, moment)
+    if any(c["item"] == item and c["who"] == who for c in held):
+        return True, None
+    if taken_by:
+        return False, "{} claimed {} after {}'s claim expired.".format(taken_by, item, who)
+    for claim in expired:
+        if claim["item"] == item:
+            return False, "{}'s claim on {} expired at {}. It is now closed.".format(
+                claim["who"], item, claim["until"]
+            )
+    others = ", ".join(c["item"] for c in held if c["who"] == who)
+    still = "{} still holds: {}".format(who, others) if others else "{} holds nothing".format(who)
+    return False, "Nobody holds {}. {}.".format(item, still)
+
+
 def write(settings, record):
-    """Append one board record, unless someone else holds the item or a file."""
+    """Append one board record, unless someone else holds the item or a file.
+
+    Returns the record and the records that were there before it.
+    """
     store.ensure_data_dir(settings)
     with store.locked(settings.board):
         records = store.load(settings.board)
@@ -69,7 +104,7 @@ def write(settings, record):
         if record["action"] != "note":
             held, _ = claims(records, store.now())
             _refuse_if_held(record, held)
-        return store.append(settings.board, records, record)
+        return store.append(settings.board, records, record), records
 
 
 def snapshot(settings):

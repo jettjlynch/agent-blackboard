@@ -22,6 +22,18 @@ class Parser(argparse.ArgumentParser):
         kwargs.setdefault("allow_abbrev", False)
         super().__init__(*args, **kwargs)
 
+    def parse_known_args(self, args=None, namespace=None):
+        # In a command's parser, name a mistyped option before argparse
+        # complains that the option it was meant to be is missing.
+        if self.get_default("leaf"):
+            for token in args:
+                if token == "--":
+                    break
+                option = token.split("=", 1)[0]
+                if option.startswith("--") and " " not in option and option not in self._option_string_actions:
+                    self.error("unknown option {}".format(option))
+        return super().parse_known_args(args, namespace)
+
     def error(self, message):
         raise BoardError(message, usage=self.format_usage().strip())
 
@@ -36,7 +48,9 @@ def build_parser():
     commands.required = True
 
     def command(name, description):
-        return commands.add_parser(name, help=description, description=description, parents=[common])
+        sub = commands.add_parser(name, help=description, description=description, parents=[common])
+        sub.set_defaults(leaf=True)
+        return sub
 
     for name, description in WRITES.items():
         sub = command(name, description)
@@ -116,13 +130,19 @@ def run_write(args, settings):
         files = [validate.text("--file", f, validate.MAX_PATH) for f in args.file]
         fields["files"] = list(dict.fromkeys(os.path.realpath(os.path.expanduser(f)) for f in files))
 
-    record = board.write(settings, store.entry(args.command, who, **fields))
+    record, before = board.write(settings, store.entry(args.command, who, **fields))
     line = "OK #{} {} {} by {}".format(record["seq"], record["action"], record["item"], who)
     if args.command == "claim":
         line += " until " + store.stamp(store.expires(record))
-    elif args.command == "handoff":
+        return record, [line] + ["  locked " + path for path in record["files"]]
+    if args.command == "note":
+        return record, [line]
+    if args.command == "handoff":
         line += " to " + record["to"]
-    return record, [line]
+    was_held, explanation = board.holding(before, record)
+    if not was_held:
+        line = "{} (Recorded as #{}.)".format(validate.display(explanation), record["seq"])
+    return dict(record, was_held=was_held), [line]
 
 
 def run_send(args, settings):
@@ -138,9 +158,12 @@ def run_send(args, settings):
         item=_optional("--item", args.item, validate.MAX_ITEM),
         pointer=_optional("--pointer", args.pointer, validate.MAX_POINTER),
     )
+    seen = inbox.seen(settings, to)
     record = inbox.send(settings, record)
-    line = "Queued for {}. They see it when they run: {} read --who {}".format(to, COMMAND, to)
-    return dict(record, status="queued"), [line]
+    lines = ["Queued for {}. They see it when they run: {} read --who {}".format(to, COMMAND, to)]
+    if not seen:
+        lines.append("Note: {} hasn't been seen on this board yet. Check the spelling.".format(to))
+    return dict(record, status="queued", recipient_seen=seen), lines
 
 
 def message_lines(message):
@@ -191,33 +214,55 @@ def run_since(args, settings):
         raise BoardError("--after cannot be negative")
     records = store.read(settings.board)
     entries = [r for r in records if r["seq"] > args.after and args.item in (None, r["item"])]
+    cursor = records[-1]["seq"] if records else 0
     payload = {
-        "cursor": records[-1]["seq"] if records else 0,
+        "cursor": cursor,
         "after": args.after,
         "count": len(entries),
         "entries": entries,
+        "reset": args.after > cursor,
         "notice": inbox.NOTICE,
     }
+    if args.after > cursor:
+        line = "The board ends at #{}, before #{}. It may have been reset; read again from 0."
+        return payload, [line.format(cursor, args.after)]
     return payload, [_describe(r) for r in entries] or ["Nothing after #{}.".format(args.after)]
 
 
 def run_check(args, settings):
-    records, held, expired = board.snapshot(settings)
-    inbox.verify(settings)
+    records, damage = [], []
+    try:
+        if os.path.exists(settings.board):
+            with store.locked(settings.board, shared=True):
+                records, damage = store.scan(settings.board)
+            damage = ["{}: {}".format(settings.board, problem) for problem in damage]
+        damage += inbox.problems(settings)
+    except OSError as error:
+        damage.append(str(error))
+    # On a damaged board this covers only the lines that can still be read.
+    held, expired = board.claims(records, store.now())
     payload = {
         "board": settings.board,
         "cursor": records[-1]["seq"] if records else 0,
         "active": len(held),
         "expired": expired,
+        "problems": damage,
     }
+
+    faults = []
+    if damage:
+        faults.append("damaged: " + "; ".join(damage))
     if expired:
         items = ", ".join(validate.display(c["item"]) for c in expired)
-        raise Unhealthy(
+        faults.append(
             "expired claims were never closed: {}. Close one with: {} release --who NAME --item ITEM".format(
                 items, COMMAND
-            ),
-            **payload
+            )
         )
+    if faults:
+        error = Unhealthy(". Also, ".join(faults), **payload)
+        error.kind = "damaged" if damage else "expired"
+        raise error
     return payload, ["OK: {} entries, {} held.".format(len(records), len(held))]
 
 

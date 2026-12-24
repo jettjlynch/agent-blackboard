@@ -81,13 +81,13 @@ def _problem(record, last_seq):
     return None
 
 
-def load(path):
-    """All records in `path`. Call while holding the lock."""
+def scan(path):
+    """The readable records in `path`, and what is wrong with the rest."""
     try:
         with open(path, "rb") as handle:
             data = handle.read()
     except FileNotFoundError:
-        return []
+        return [], []
     records, problems, last_seq = [], [], 0
     lines = data.split(b"\n")
     if lines.pop() != b"":
@@ -104,6 +104,12 @@ def load(path):
             continue
         records.append(record)
         last_seq = record["seq"]
+    return records, problems
+
+
+def load(path):
+    """All records in `path`, or raise if any is damaged. Call while holding the lock."""
+    records, problems = scan(path)
     if problems:
         raise Unhealthy("{} is damaged ({})".format(path, problems[0]), path=path, problems=problems)
     return records

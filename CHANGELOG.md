@@ -8,3 +8,7 @@ First version.
 - Inbox: `send`, `read`.
 - Project setup: `init` and `remove`, which list their changes until given `--yes`.
 - `--json` on every command, and fixed exit codes.
+- Plain warnings: closing a job you do not hold, sending to an unfamiliar name,
+  reading past the end of the board and mistyped options are all named.
+- `claim` lists the full paths it locked.
+- `check` says whether the trouble is damage or expired claims.

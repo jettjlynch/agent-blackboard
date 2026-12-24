@@ -83,7 +83,8 @@ class DamageTest(ProjectTest):
     def assert_unhealthy(self):
         before = self.contents(self.board)
         for command in (["check"], ["status"], ["since", "--after", "0"], CLAIM):
-            self.assertEqual(self.json(*command, code=4)["error"], "unhealthy", command)
+            kind = "damaged" if command == ["check"] else "unhealthy"
+            self.assertEqual(self.json(*command, code=4)["error"], kind, command)
         self.assertEqual(self.contents(self.board), before)
 
     def test_damaged_board(self):

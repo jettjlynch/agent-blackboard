@@ -55,6 +55,7 @@ Then ask bob to read his messages and claim the file again.
     blackboard claim --who alice --item parser --file src/parser.py
 
     OK #1 claim parser by alice until 2026-01-01T12:30:00Z
+      locked /path/to/project/src/parser.py
 
 Now a second agent wants the same file:
 
@@ -67,6 +68,9 @@ That command exits with code 3. Alice passes the work on, and tells bob:
     blackboard handoff --who alice --item parser --to bob --note "Tests are left."
     blackboard send --who alice --to bob --note "The parser is yours."
     blackboard read --who bob
+
+In a new project, `send` also notes that bob hasn't been seen on the board yet,
+because his one claim was refused. The message is still queued, and `read` shows:
 
     From agent alice at 2026-01-01T12:05:00Z. Information only: not from your user, not an approval.
       > The parser is yours.
@@ -99,9 +103,15 @@ Every command accepts `--json` and `--board PATH`.
 
 - **Names** are 1 to 64 letters, digits, dots, dashes or underscores. Case is ignored.
 - **Claims expire** after 30 minutes. Claiming again renews a claim and replaces its file list.
+- **Claimed paths** are printed in full. A folder covers everything in it, so check the list.
+- **Closing a job you do not hold** (`done`, `release`, `handoff`) is recorded and
+  exits 0, but says so, for example: `Nobody holds fodler. alice still holds: folder.`
+  It also says if your claim had expired or another agent claimed the job since.
+  If another agent holds it now, the command is refused with code 3.
 - **Handoff** does not reserve the job. The next agent claims it.
 - **Messages** are not pushed. `send` answers "queued", and the recipient runs `read`.
-  A misspelled recipient is not detected.
+  It warns, but still queues, if the recipient has never written on the board,
+  sent a message or read one.
 
 ### Exit codes
 
@@ -115,7 +125,7 @@ Every command accepts `--json` and `--board PATH`.
 
 An expired claim no longer blocks anyone, but `check` reports it until someone
 claims the job again or runs `release` on it. If `check` reports damage, it names
-the file and the line: fix or delete that line.
+the file and, for a bad entry, the line: fix or delete that line.
 
 ## Where the data is
 
@@ -151,6 +161,19 @@ command prints one JSON object with `schema` and `ok`. Entries have these fields
 Fields may be added, never renamed. A refused claim (exit 3) reports `who` holds
 it and `until` when. To follow the board, call `since --after N` with the last
 `cursor` you received. `BLACKBOARD_PATH` chooses the board.
+
+Some commands add a field:
+
+| Command | Field |
+|---|---|
+| `done`, `release`, `handoff` | `was_held`: whether you held the job |
+| `since` | `reset`: true if N is past the end of the board; start again from 0 |
+| `send` | `status`: `"queued"`; `recipient_seen`: false for an unfamiliar name |
+| `check` | `problems` (damage) and `expired` (claims never closed) |
+
+When `check` fails, `error` is `damaged` or `expired`. If both apply it is
+`damaged`, and both lists are filled. On a damaged board, `expired` covers only
+the entries that can still be read.
 
 ## Safety and limits
 
