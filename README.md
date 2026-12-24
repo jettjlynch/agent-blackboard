@@ -194,6 +194,8 @@ the entries that can still be read.
   permission prompts on.
 - **No secrets.** Text that looks like a key or password is refused, but the
   check will not catch everything. The data is stored unencrypted.
+- **A git checkout inside another.** Only the inner one is asked whether it would commit
+  the board. If the outer one already tracks your `.blackboard` files, it can still commit them.
 - **One machine.** Locking is not reliable on network or synced folders.
 - **Your computer's clock decides when claims expire.** Changing the clock can end a claim early or late.
 
