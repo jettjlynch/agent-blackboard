@@ -188,11 +188,56 @@ class GitTest(ClonedTest):
             self.assertEqual(git.would_add(path), [])
         with mock.patch.object(git.subprocess, "run", side_effect=subprocess.TimeoutExpired("git", 30)):
             self.assertRaises(git.Unhealthy, git.would_add, path)
-        broken = subprocess.CompletedProcess([], 128, b"", b"fatal: something else")
-        with mock.patch.object(git.subprocess, "run", return_value=broken):
-            self.assertRaises(git.Unhealthy, git.would_add, path)
+        for code, words in (
+            (128, b"fatal: something else"),
+            (128, b"fatal: bad config line 1 in file not a git repository"),
+            (128, b"error: x\nfatal: not a git repository"),
+            (1, b"fatal: not a git repository"),
+            (129, b"fatal: not a git repository"),
+        ):
+            broken = subprocess.CompletedProcess([], code, b"", words)
+            with mock.patch.object(git.subprocess, "run", return_value=broken):
+                if code == 1:
+                    self.assertEqual(git.would_add(path), path)
+                else:
+                    self.assertRaises(git.Unhealthy, git.would_add, path)
         self.write(".git/HEAD", "junk")
         self.ok(*NOTE)  # not a checkout at all
+
+    def test_settings_that_point_at_another_file_show_none_of_it(self):
+        for name in ("secret", "not a git repository"):
+            outside = self.write("../{}-{}".format(os.path.basename(self.project), name), "PASSWORD hunter2\n")
+            self.addCleanup(os.unlink, outside)
+            self.write(".git/config", "[include]\n\tpath = {}\n".format(outside))
+            for command in (NOTE, SEND, ["check"]):
+                for extra in ([], ["--json"]):
+                    result = self.run_cli(*command, *extra)
+                    self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+                    for words in ("PASSWORD", "hunter2", name, "bad config"):
+                        self.assertNotIn(words, result.stdout + result.stderr)
+            self.assertFalse(os.path.exists(os.path.join(self.project, self.board)))
+
+    def test_a_pretend_checkout_does_not_hide_the_real_one(self):
+        nested = os.path.join(self.project, "sub")
+        self.write("sub/.blackboard/board.jsonl", "")
+        self.git("add", "-f", ".")
+        board = os.path.join(nested, ".blackboard", "board.jsonl")
+        for make in (
+            lambda: os.mkdir(os.path.join(nested, ".git")),
+            lambda: self.write("sub/.git/HEAD", "junk"),
+            lambda: self.write("sub/.git", "gitdir: /nowhere\n"),
+            lambda: self.write("sub/.git", "junk\n"),
+        ):
+            subprocess.run(["rm", "-rf", os.path.join(nested, ".git")], check=True)
+            make()
+            self.assertEqual(self.run_cli(*NOTE, cwd=nested).returncode, 4)
+            self.assertEqual(os.path.getsize(board), 0)
+
+    def test_a_real_checkout_inside_another_decides_for_itself(self):
+        nested = os.path.join(self.project, "sub")
+        os.mkdir(nested)
+        subprocess.run(["git", "init", "-q", nested], check=True)
+        self.assertEqual(self.run_cli(*NOTE, cwd=nested).returncode, 0)
 
     def test_git_is_not_run_outside_a_checkout(self):
         subprocess.run(["rm", "-r", os.path.join(self.project, ".git")], check=True)
