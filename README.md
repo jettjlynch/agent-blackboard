@@ -1,3 +1,5 @@
+<img src="docs/icon.png" width="128" alt="">
+
 # Agent Blackboard
 
 Let two AI coding agents share a project without doubling up on work.
@@ -12,7 +14,7 @@ command can use it: two Claude Code chats, two Antigravity chats, or one of each
 ## Install
 
 You need [pipx](https://pipx.pypa.io) (on a Mac: `brew install pipx && pipx ensurepath`,
-then open a new terminal). From the folder holding this README:
+then open a new terminal). Download this project, then run this in its folder:
 
     pipx install .
 
